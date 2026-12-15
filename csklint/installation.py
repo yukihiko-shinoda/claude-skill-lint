@@ -16,6 +16,7 @@ import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 import click
@@ -32,7 +33,7 @@ LATEST_VERSION = "latest"
 _SKILL_VALIDATOR_RELEASES_URL = "https://github.com/agent-ecosystem/skill-validator/releases"
 _RELEASE_TAG_PATH = "/releases/tag/v"
 _SKILL_VALIDATOR_INSTALL_PATH = Path("/usr/local/bin/skill-validator")
-ARCH_MAP = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
+ARCH_MAP = MappingProxyType({"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"})
 _CHECKSUMS_LINE_FIELDS = 2
 
 
