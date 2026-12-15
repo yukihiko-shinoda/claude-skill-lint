@@ -166,3 +166,24 @@ class TestSkillValidatorInstaller:
         mocker.patch("csklint.installation.shutil.copy2", side_effect=PermissionError)
         with pytest.raises(click.ClickException, match="Permission denied"):
             SkillValidatorInstaller(install_path=tmp_path / "skill-validator").install()
+
+    def test_version_defaults_to_latest(self, fake_release: FakeSkillValidatorRelease) -> None:
+        assert SkillValidatorInstaller().version == fake_release.LATEST_VERSION
+
+    @pytest.mark.parametrize("version", ["1.5.6", "v1.5.6"])
+    def test_version_specified(self, version: str, fake_release: FakeSkillValidatorRelease) -> None:
+        """Use the specified version, ignoring a leading ``v``, without looking up the latest one."""
+        installer = SkillValidatorInstaller(version)
+        assert installer.version == "1.5.6"
+        assert installer.base_url.endswith("/releases/download/v1.5.6")
+        assert not fake_release.requested_urls
+
+    @pytest.mark.usefixtures("no_latest_release")
+    def test_latest_version_not_found(self) -> None:
+        with pytest.raises(click.ClickException, match="Could not determine the latest skill-validator version"):
+            SkillValidatorInstaller()
+
+    @pytest.mark.usefixtures("missing_release")
+    def test_install_missing_version(self, tmp_path: Path) -> None:
+        with pytest.raises(click.ClickException, match=r"Failed to fetch .*/v0\.0\.0/.*404"):
+            SkillValidatorInstaller("0.0.0", tmp_path / "skill-validator").install()

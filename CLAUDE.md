@@ -83,14 +83,16 @@ a thin wrapper like the other two checks.
 `Installer.install()` orchestrates three steps, in order:
 1. `NodeInstaller.ensure_npm()` — installs Node.js via Homebrew (macOS) or `apt-get` (Debian/Ubuntu only; other
    Linux distros are rejected by `Installer.check_os_supported()`) if `npm` isn't already on PATH.
-2. `SkillValidatorInstaller.install()` — downloads the GoReleaser tarball for the current OS/arch matching
-   `SKILL_VALIDATOR_VERSION`, downloads the matching `*_checksums.txt`, verifies the tarball's SHA-256 before
+2. `SkillValidatorInstaller.install()` — downloads the GoReleaser tarball for the current OS/arch and the
+   requested version, downloads the matching `*_checksums.txt`, verifies the tarball's SHA-256 before
    extracting, and extracts only the named `skill-validator` member (not `extractall`) to avoid path traversal, then
    installs it to `/usr/local/bin/skill-validator` with mode `0o755`.
 3. `npm install -g markdownlint-cli2`.
 
-When bumping `SKILL_VALIDATOR_VERSION`, both the download URL and the checksum file are re-derived from it
-automatically — no other file needs updating.
+The skill-validator version comes from `csklint install --skill-validator-version` and defaults to `latest`, which
+`SkillValidatorInstaller` resolves from the redirect target of GitHub's `releases/latest` page (not the API, which
+rate-limits unauthenticated requests). Both the download URL and the checksum file name are derived from the resolved
+version.
 
 ### CI
 

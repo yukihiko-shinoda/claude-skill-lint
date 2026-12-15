@@ -6,6 +6,7 @@ __author__ = "Yukihiko Shinoda"
 __copyright__ = "Copyright (c) 2026 Yukihiko Shinoda"
 __license__ = "MIT"
 
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -21,24 +22,26 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-VALID_FULL_FRONTMATTER: dict[str, Any] = {
-    "name": "kitchen-sink",
-    "description": "Exercise every statically-checkable field.",
-    "when_to_use": "Only in tests.",
-    "argument-hint": "[filename] [format]",
-    "arguments": ["filename", "format"],
-    "disable-model-invocation": True,
-    "user-invocable": False,
-    "allowed-tools": ["Read", "Grep"],
-    "disallowed-tools": "Bash",
-    "model": "inherit",
-    "effort": "xhigh",
-    "context": "fork",
-    "agent": "general-purpose",
-    "hooks": {"PostToolUse": []},
-    "paths": "docs/, src/",
-    "shell": "powershell",
-}
+VALID_FULL_FRONTMATTER: MappingProxyType[str, Any] = MappingProxyType(
+    {
+        "name": "kitchen-sink",
+        "description": "Exercise every statically-checkable field.",
+        "when_to_use": "Only in tests.",
+        "argument-hint": "[filename] [format]",
+        "arguments": ["filename", "format"],
+        "disable-model-invocation": True,
+        "user-invocable": False,
+        "allowed-tools": ["Read", "Grep"],
+        "disallowed-tools": "Bash",
+        "model": "inherit",
+        "effort": "xhigh",
+        "context": "fork",
+        "agent": "general-purpose",
+        "hooks": {"PostToolUse": []},
+        "paths": "docs/, src/",
+        "shell": "powershell",
+    },
+)
 
 VALID_SKILL_MD = "---\nname: sample\ndescription: A sample skill.\neffort: high\n---\n\n# Sample\n"
 
@@ -47,7 +50,9 @@ class TestSkillFrontmatter:
     """Tests for the SkillFrontmatter schema."""
 
     def test_model_validate_full_valid(self) -> None:
-        frontmatter = SkillFrontmatter.model_validate(VALID_FULL_FRONTMATTER)
+        # Pydantic accepts the read-only mapping as is,
+        # but production code always passes the plain dict parsed from YAML.
+        frontmatter = SkillFrontmatter.model_validate(dict(VALID_FULL_FRONTMATTER))
         assert frontmatter.effort == "xhigh"
         assert frontmatter.disable_model_invocation is True
         assert frontmatter.allowed_tools == ["Read", "Grep"]

@@ -10,9 +10,14 @@ import subprocess  # nosec B404 # subprocess intentionally runs the csklint cons
 from typing import TYPE_CHECKING
 
 import pytest
+from click.testing import CliRunner
+
+from csklint.cli import csklint
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tests.conftest import FakeSkillValidatorRelease
 
 
 class TestRun:
@@ -67,3 +72,25 @@ class TestRun:
             f"expected exit 1 (tests failed), got {result.returncode}:\n"
             f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
         )
+
+
+class TestInstall:
+    """Test ``csklint install`` (network, package managers, and install path faked)."""
+
+    @pytest.mark.parametrize(
+        ("options", "expected_version"),
+        [([], "9.8.7"), (["--skill-validator-version", "1.5.6"], "1.5.6")],
+    )
+    def test_skill_validator_version(
+        self,
+        options: list[str],
+        expected_version: str,
+        fake_release: FakeSkillValidatorRelease,
+        installable_system: Path,
+    ) -> None:
+        """Install the latest skill-validator by default, and the specified version when the option is given."""
+        result = CliRunner().invoke(csklint, ["install", *options])
+        assert result.exit_code == 0, result.output
+        assert f"Installing skill-validator {expected_version} " in result.output
+        assert f"/download/v{expected_version}/" in fake_release.requested_urls[-1]
+        assert installable_system.read_bytes() == fake_release.binary_content
