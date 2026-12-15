@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run invoke lint"
+            "command": "uv run invoke lint < /dev/null"
           }
         ]
       }
@@ -23,11 +23,6 @@
       "Bash(uv run pytest*)",
       "Edit(csklint/**)",
       "Edit(tests/**)"
-    ],
-    "deny": [
-      "Bash(git commit*)",
-      "Bash(git push*)",
-      "Bash(rm*)"
     ]
   }
 }
