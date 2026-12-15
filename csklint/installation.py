@@ -72,7 +72,7 @@ class SkillValidatorInstaller:
             url = response.geturl()
         _, separator, version = url.partition(_RELEASE_TAG_PATH)
         if not separator:
-            message = f"Could not determine the latest skill-validator version from '{url}'."
+            message = f"Could not determine the latest skill-validator version from {url!r}."
             raise click.ClickException(message)
         return version
 
@@ -86,7 +86,7 @@ class SkillValidatorInstaller:
         machine = platform.machine().lower()
         arch = ARCH_MAP.get(machine)
         if arch is None:
-            message = f"Unsupported CPU architecture '{machine}'; skill-validator provides amd64 and arm64 only."
+            message = f"Unsupported CPU architecture {machine!r}; skill-validator provides amd64 and arm64 only."
             raise click.ClickException(message)
         return arch
 
@@ -137,7 +137,7 @@ class SkillValidatorInstaller:
             parts = line.split()
             if len(parts) == _CHECKSUMS_LINE_FIELDS and parts[1] == self.tarball_name:
                 return parts[0]
-        message = f"Checksum for '{self.tarball_name}' not found in the skill-validator checksums file."
+        message = f"Checksum for {self.tarball_name!r} not found in the skill-validator checksums file."
         raise click.ClickException(message)
 
     @staticmethod
