@@ -12,17 +12,25 @@ import shutil
 import subprocess  # nosec B404 # subprocess is used intentionally to invoke npm tooling
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import click
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+    from http.client import HTTPResponse
 
 NPM_TOOLS = ("markdownlint-cli2",)
 _SUPPORTED_LINUX_IDS = frozenset({"debian", "ubuntu"})
 _DEFAULT_OS_RELEASE_PATH = Path("/etc/os-release")
 
-SKILL_VALIDATOR_VERSION = "1.5.6"
-_SKILL_VALIDATOR_REPO_URL = "https://github.com/agent-ecosystem/skill-validator/releases/download"
+LATEST_VERSION = "latest"
+_SKILL_VALIDATOR_RELEASES_URL = "https://github.com/agent-ecosystem/skill-validator/releases"
+_RELEASE_TAG_PATH = "/releases/tag/v"
 _SKILL_VALIDATOR_INSTALL_PATH = Path("/usr/local/bin/skill-validator")
 ARCH_MAP = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 _CHECKSUMS_LINE_FIELDS = 2
@@ -31,23 +39,42 @@ _CHECKSUMS_LINE_FIELDS = 2
 class SkillValidatorInstaller:
     """Downloads, verifies, extracts, and installs the skill-validator Go binary onto PATH."""
 
-    def __init__(self, version: str = SKILL_VALIDATOR_VERSION, install_path: Path | None = None) -> None:
+    def __init__(self, version: str = LATEST_VERSION, install_path: Path | None = None) -> None:
         """Compute the GoReleaser release coordinates for the current platform.
 
         Args:
-            version: The skill-validator release version to install.
+            version: The skill-validator release version to install, with or without a leading ``v``, or
+                ``latest`` to look up the newest release on GitHub.
             install_path: Destination for the binary (defaults to /usr/local/bin/skill-validator).
 
         Raises:
-            click.ClickException: If the machine architecture is not supported.
+            click.ClickException: If the machine architecture is not supported, or if the latest version cannot be
+                determined.
         """
-        self.version = version
+        self.version = self._latest_version() if version == LATEST_VERSION else version.removeprefix("v")
         self.install_path = _SKILL_VALIDATOR_INSTALL_PATH if install_path is None else install_path
         self.os_token = "darwin" if platform.system() == "Darwin" else "linux"
         self.arch_token = self._release_arch()
-        self.tarball_name = f"skill-validator_{version}_{self.os_token}_{self.arch_token}.tar.gz"
-        self.checksums_name = f"skill-validator_{version}_checksums.txt"
-        self.base_url = f"{_SKILL_VALIDATOR_REPO_URL}/v{version}"
+        self.tarball_name = f"skill-validator_{self.version}_{self.os_token}_{self.arch_token}.tar.gz"
+        self.checksums_name = f"skill-validator_{self.version}_checksums.txt"
+        self.base_url = f"{_SKILL_VALIDATOR_RELEASES_URL}/download/v{self.version}"
+
+    @classmethod
+    def _latest_version(cls) -> str:
+        """Return the newest release version, read from the tag page that ``releases/latest`` redirects to.
+
+        Following the redirect avoids the rate limit that the GitHub API applies to unauthenticated requests.
+
+        Raises:
+            click.ClickException: If GitHub does not redirect to a release tag.
+        """
+        with cls._open(f"{_SKILL_VALIDATOR_RELEASES_URL}/latest") as response:
+            url = response.geturl()
+        _, separator, version = url.partition(_RELEASE_TAG_PATH)
+        if not separator:
+            message = f"Could not determine the latest skill-validator version from '{url}'."
+            raise click.ClickException(message)
+        return version
 
     @staticmethod
     def _release_arch() -> str:
@@ -78,9 +105,23 @@ class SkillValidatorInstaller:
         click.echo(f"skill-validator installed to {self.install_path}.")
 
     @staticmethod
-    def _download(url: str, destination: Path) -> None:
-        """Download ``url`` to ``destination`` using the standard library."""
-        with urllib.request.urlopen(url) as response:  # noqa: S310  # nosec B310
+    @contextmanager
+    def _open(url: str) -> Iterator[HTTPResponse]:
+        """Open ``url`` using the standard library.
+
+        Raises:
+            click.ClickException: If the request fails, e.g. because the requested version does not exist.
+        """
+        try:
+            with urllib.request.urlopen(url) as response:  # noqa: S310  # nosec B310
+                yield response
+        except urllib.error.URLError as error:
+            message = f"Failed to fetch {url}: {error}. Check the skill-validator version and your network connection."
+            raise click.ClickException(message) from error
+
+    def _download(self, url: str, destination: Path) -> None:
+        """Download ``url`` to ``destination``."""
+        with self._open(url) as response:
             destination.write_bytes(response.read())
 
     def _expected_checksum(self, checksums_text: str) -> str:
@@ -212,8 +253,13 @@ class NodeInstaller:
 class Installer:
     """Installs skill-validator (Go binary) and markdownlint-cli2 (npm)."""
 
-    def __init__(self, os_release_path: Path = _DEFAULT_OS_RELEASE_PATH) -> None:
+    def __init__(
+        self,
+        os_release_path: Path = _DEFAULT_OS_RELEASE_PATH,
+        skill_validator_version: str = LATEST_VERSION,
+    ) -> None:
         self.os_release_path = os_release_path
+        self.skill_validator_version = skill_validator_version
 
     def check_os_supported(self) -> bool:
         """Return True if the current OS is macOS, Debian, or Ubuntu."""
@@ -234,7 +280,7 @@ class Installer:
         """
         self._check_os()
         NodeInstaller().ensure_npm()
-        SkillValidatorInstaller().install()
+        SkillValidatorInstaller(self.skill_validator_version).install()
         return self._install_npm_tools()
 
     def _check_os(self) -> None:

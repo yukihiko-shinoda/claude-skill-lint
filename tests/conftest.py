@@ -10,12 +10,12 @@ import hashlib
 import io
 import shutil
 import tarfile
+import urllib.error
+from email.message import Message
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-
-from csklint.installation import SkillValidatorInstaller
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -64,8 +64,9 @@ def write_skill_md(tmp_path: Path) -> Callable[[str, str], Path]:
 class FakeResponse:
     """Minimal context-manager stand-in for the object returned by ``urllib.request.urlopen``."""
 
-    def __init__(self, payload: bytes) -> None:
+    def __init__(self, payload: bytes, url: str) -> None:
         self._payload = payload
+        self._url = url
 
     def __enter__(self) -> Self:
         return self
@@ -76,9 +77,14 @@ class FakeResponse:
     def read(self) -> bytes:
         return self._payload
 
+    def geturl(self) -> str:
+        return self._url
+
 
 class FakeSkillValidatorRelease:
-    """Fake GitHub release serving a skill-validator tarball and its checksums file."""
+    """Fake GitHub releases serving the same skill-validator tarball and its checksums file for every version."""
+
+    LATEST_VERSION = "9.8.7"
 
     def __init__(self, binary_content: bytes, digest: str | None = None) -> None:
         """Build the tarball for ``binary_content`` and record ``digest`` (or the real sha256) in the checksums."""
@@ -89,14 +95,18 @@ class FakeSkillValidatorRelease:
             info.size = len(binary_content)
             archive.addfile(info, io.BytesIO(binary_content))
         self.tarball_bytes = buffer.getvalue()
-        self.tarball_name = SkillValidatorInstaller().tarball_name
+        self.requested_urls: list[str] = []
         self.digest = digest if digest is not None else hashlib.sha256(self.tarball_bytes).hexdigest()
-        self.checksums_text = f"{self.digest}  {self.tarball_name}\n"
 
     def urlopen(self, url: str) -> FakeResponse:
-        """Serve the tarball for ``*.tar.gz`` URLs and the checksums file for any other URL."""
-        payload = self.tarball_bytes if url.endswith(".tar.gz") else self.checksums_text.encode("utf-8")
-        return FakeResponse(payload)
+        """Redirect ``releases/latest`` to the latest tag, and serve the tarball and then its checksums file."""
+        self.requested_urls.append(url)
+        if url.endswith("/latest"):
+            return FakeResponse(b"", url.replace("/latest", f"/tag/v{self.LATEST_VERSION}"))
+        if url.endswith(".tar.gz"):
+            return FakeResponse(self.tarball_bytes, url)
+        tarball_name = self.requested_urls[-2].rsplit("/", 1)[-1]
+        return FakeResponse(f"{self.digest}  {tarball_name}\n".encode(), url)
 
 
 @pytest.fixture
@@ -113,3 +123,28 @@ def fake_release_bad_checksum(mocker: MockerFixture) -> FakeSkillValidatorReleas
     release = FakeSkillValidatorRelease(b"fake-skill-validator-binary", digest="0" * 64)
     mocker.patch("csklint.installation.urllib.request.urlopen", side_effect=release.urlopen)
     return release
+
+
+@pytest.fixture
+def missing_release(mocker: MockerFixture) -> None:
+    """Patch ``urlopen`` in the installation module to respond 404 to every request."""
+    error = urllib.error.HTTPError("https://github.com", 404, "Not Found", Message(), None)
+    mocker.patch("csklint.installation.urllib.request.urlopen", side_effect=error)
+
+
+@pytest.fixture
+def no_latest_release(mocker: MockerFixture) -> None:
+    """Patch ``urlopen`` in the installation module to land on the releases page instead of a release tag."""
+    response = FakeResponse(b"", "https://github.com/agent-ecosystem/skill-validator/releases")
+    mocker.patch("csklint.installation.urllib.request.urlopen", return_value=response)
+
+
+@pytest.fixture
+def installable_system(mocker: MockerFixture, tmp_path: Path) -> Path:
+    """Fake a macOS machine with npm, and return the path that skill-validator is installed to."""
+    install_path = tmp_path / "skill-validator"
+    mocker.patch("csklint.installation.platform.system", return_value="Darwin")
+    mocker.patch("csklint.installation.shutil.which", return_value="/usr/bin/npm")
+    mocker.patch("csklint.installation.subprocess.run", return_value=mocker.Mock(returncode=0))
+    mocker.patch("csklint.installation._SKILL_VALIDATOR_INSTALL_PATH", install_path)
+    return install_path

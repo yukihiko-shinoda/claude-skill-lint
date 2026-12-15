@@ -11,6 +11,7 @@ from pathlib import Path
 import click
 import pytest
 
+from csklint.installation import LATEST_VERSION
 from csklint.installation import Installer
 
 DEFAULT_SKILLS_DIR = Path.home() / ".claude" / "skills"
@@ -35,9 +36,15 @@ def run(skills_dir: str) -> None:
 
 
 @csklint.command()
-def install() -> None:
+@click.option(
+    "--skill-validator-version",
+    default=LATEST_VERSION,
+    show_default=True,
+    help="skill-validator release version to install, e.g. 1.5.6.",
+)
+def install(skill_validator_version: str) -> None:
     """Install skill-validator (Go binary) and markdownlint-cli2 (npm)."""
-    sys.exit(Installer().install())
+    sys.exit(Installer(skill_validator_version=skill_validator_version).install())
 
 
 if __name__ == "__main__":

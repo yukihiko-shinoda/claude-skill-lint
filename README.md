@@ -66,12 +66,25 @@ so the step fails the build.
 - run: csklint run skills/
 ```
 
+### How do I pin the skill-validator version?
+
+`csklint install` installs the latest skill-validator release each time, so a new release can change
+your lint results, or fail a CI build, without any change to your skills. Pass
+`--skill-validator-version` to always install the same [release][skill-validator releases]:
+
+```console
+csklint install --skill-validator-version 1.8.0
+```
+
+The SHA-256 checksum is verified for whichever version you choose.
+
 ### How do I install without root privileges?
 
 `csklint install` writes `skill-validator` to `/usr/local/bin`, which typically requires root. Re-run
 the command with `sudo` if it reports a permission error.
 
 [skill-validator]: https://github.com/agent-ecosystem/skill-validator
+[skill-validator releases]: https://github.com/agent-ecosystem/skill-validator/releases
 
 ## Credits
 
